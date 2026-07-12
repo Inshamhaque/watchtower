@@ -1,126 +1,604 @@
-# Restaurant Operations Watchtower
+# Watchtower
 
-An agentic ops-monitoring platform that continuously observes a simulated restaurant, reasons about
-operational changes through six specialized watcher agents, correlates issues into incidents via a
-Supervisor agent, and routes them through an Incident Manager to department-specific dashboards.
+> **An Agentic Operations Intelligence Framework**
 
-**Stack:** FastAPI (backend) · Streamlit (frontend, multi-page) · LangGraph + LangChain (agent
-orchestration) · Groq (LLM)
+Watchtower is a **domain-agnostic AI operations monitoring framework** that continuously observes a live operational environment, detects meaningful changes through specialized watcher agents, correlates related signals into actionable incidents, and routes them to the appropriate stakeholders.
+
+The current implementation demonstrates the framework using a **restaurant sandbox**, but the architecture is intentionally designed to be reusable across any operational environment such as warehouses, hospitals, manufacturing plants, retail stores, logistics systems, or cloud infrastructure.
+
+Unlike traditional dashboards that require users to inspect metrics manually, Watchtower continuously watches the environment and proactively surfaces operational intelligence before issues escalate.
+
+---
+
+## Vision
+
+Watchtower treats every operational environment as a **living world**.
+
+Instead of polling individual databases or asking users to request reports, the system maintains a continuously evolving **World State** that represents the current condition of the business.
+
+Specialized watcher agents continuously observe this shared state.
+
+Whenever meaningful changes occur, they generate observations.
+
+A Supervisor Agent correlates these observations into incidents, while an Incident Manager determines how those incidents should be communicated throughout the organization.
+
+The result is an autonomous operational intelligence platform rather than a traditional analytics dashboard.
+
+---
+
+# Current Demonstration
+
+The current sandbox models a restaurant.
+
+The framework continuously simulates:
+
+* Orders
+* Inventory
+* Kitchen operations
+* Deliveries
+* Customer reviews
+* Sales
+* Staffing
+
+Although the demo focuses on restaurant operations, **the framework itself is not restaurant-specific.**
+
+Replacing the restaurant simulator with another event source (warehouse events, hospital systems, IoT sensors, cloud metrics, etc.) requires little or no change to the monitoring pipeline.
+
+---
+
+# Technology Stack
+
+### Backend
+
+* FastAPI
+* LangGraph
+* LangChain
+* Groq LLM
+* SQLite
+
+### Frontend
+
+* Streamlit (multi-page dashboards)
+
+### AI
+
+* LangGraph
+* LangChain
+* Groq
+
+---
+
+# Architecture
 
 ```
-                         World State (single source of truth)
-                                        │
-          ┌───────────┬───────────┬────┴────┬────────────┬────────────┐
-      Inventory     Kitchen    Delivery   Customer      Sales      Staffing
-      Watcher       Watcher    Watcher    Experience    Watcher    Watcher
-                                           Watcher
-          └───────────┴───────────┴────┬────┴────────────┴────────────┘
-                                        │        (deterministic, threshold-based)
-                                 Supervisor Agent
-                          (LangGraph graph, Groq-backed correlation)
-                                        │
-                                Incident Manager
-                         (dedup, routing, lifecycle — no reasoning)
-                                        │
-              ┌──────────┬───────────┬─┴──────────┬────────────┬───────────┐
-           Manager     Kitchen   Inventory     Delivery     Customer     Marketing
-          Dashboard   Dashboard  Dashboard    Dashboard      Support     & Sales      Staffing
-                                                              Dashboard   Dashboard    Dashboard
+                    Restaurant Sandbox
+             (Current Demonstration Environment)
+
+ Orders │ Inventory │ Kitchen │ Delivery │ Reviews │ Staffing │ Sales
+
+                           │
+                     Generates Events
+
+                           ▼
+
+                  Event Generation Layer
+
+                           ▼
+
+                World State Engine
+         (Single Source of Truth)
+
+        Every event mutates the shared World State.
+
+                           ▼
+
+──────────────────────────────────────────────────────────────
+
+                 Watcher Agents
+
+Inventory Watcher
+
+Kitchen Watcher
+
+Delivery Watcher
+
+Customer Experience Watcher
+
+Sales Watcher
+
+Staffing Watcher
+
+Each watcher continuously observes the SAME World State.
+
+Responsibilities:
+
+• Monitor one operational domain
+
+• Detect anomalies
+
+• Compute deterministic metrics
+
+• Produce structured observations
+
+Watchers NEVER communicate with users.
+
+Watchers NEVER call the LLM.
+
+──────────────────────────────────────────────────────────────
+
+                           ▼
+
+                  Supervisor Agent
+
+Receives observations from every watcher.
+
+Responsibilities:
+
+• Correlate related observations
+
+• Identify root causes
+
+• Merge duplicate symptoms
+
+• Estimate severity
+
+• Estimate confidence
+
+• Produce a standardized Incident
+
+This is the only reasoning layer.
+
+──────────────────────────────────────────────────────────────
+
+                           ▼
+
+                  Incident Manager
+
+Responsible for operational orchestration.
+
+No AI reasoning occurs here.
+
+Responsibilities:
+
+• Deduplicate incidents
+
+• Route incidents
+
+• Determine affected departments
+
+• Manage incident lifecycle
+
+• Control notification flow
+
+──────────────────────────────────────────────────────────────
+
+                           ▼
+
+                 Department Dashboards
+
+Manager Dashboard
+
+Kitchen Dashboard
+
+Inventory Dashboard
+
+Delivery Dashboard
+
+Customer Support Dashboard
+
+Marketing & Sales Dashboard
+
+Staffing Dashboard
+
+Each dashboard receives only incidents relevant to its own department.
 ```
 
-## How it works
+---
 
-1. `backend/event_generator.py` simulates restaurant activity across all six domains — orders, prep
-   times, deliveries, reviews, staffing, revenue — every few seconds. It occasionally drifts into one
-   of five named operational scenarios (`kitchen_bottleneck`, `delivery_delay`, `customer_complaints`,
-   `sales_dip`, `staffing_shortage`) for 7–12 ticks so the demo has something to show, then self-corrects
-   back to normal. Scenarios don't repeat back-to-back, so you see variety across departments.
-2. Every event mutates `backend/world_state.py`, the single source of truth — inventory, kitchen,
-   deliveries, staff, reviews, revenue, orders.
-3. `backend/watchers.py` — six watchers (Inventory, Kitchen, Delivery, Customer Experience, Sales,
-   Staffing) each read a snapshot of the World State every tick and emit structured `Observation`s using
-   deterministic threshold logic. No LLM calls here — this keeps metric computation reliable and
-   explainable, matching the design principle that **the AI reasons, it doesn't compute**.
-4. `backend/orchestrator.py` groups each tick's observations by watcher domain before correlating —
-   Inventory + Kitchen are merged when both fire (the flagship cross-domain case: a supply shortage
-   causing a kitchen bottleneck), other domains stay separate so unrelated issues aren't falsely
-   correlated into one incident.
-5. `backend/agents.py` — the `SupervisorAgent` runs a small LangGraph graph (`analyze → finalize`) that
-   sends each group of observations to Groq and asks it to correlate them into a single root-caused
-   `Incident`. If no `GROQ_API_KEY` is set, it falls back to deterministic rule-based correlation (one
-   rule set per watcher combination) so the app still runs end-to-end without credentials.
-6. The `IncidentManager` dedupes incidents of the same type within a 45s rolling window so the UI isn't
-   spammed every tick, and exposes them via the API — filterable by department.
-7. `frontend/app.py` is the Manager Dashboard: restaurant-wide metrics, all active incidents, and an
-   incidents-by-department breakdown. `frontend/pages/` holds one dashboard per department, each polling
-   only its own metrics and incidents (filtered server-side via `/incidents?department=...`).
+# Core Design Principle
 
-## Setup
+The architecture intentionally separates **computation** from **reasoning**.
+
+Deterministic code computes facts.
+
+The LLM explains those facts.
+
+For example:
+
+Deterministic logic computes:
+
+* Average prep time
+* Inventory remaining
+* Delivery delays
+* Refund percentage
+* Revenue trends
+* Staffing utilization
+
+The Supervisor Agent reasons about those metrics:
+
+* What is happening?
+* Why is it happening?
+* Which observations are related?
+* Which departments are affected?
+* What should be done next?
+
+This keeps operational metrics reliable while allowing the LLM to focus on higher-level reasoning.
+
+---
+
+# World State
+
+The World State is the heart of the framework.
+
+It is the **single source of truth** shared by every agent.
+
+Instead of every watcher querying different databases independently, every watcher observes the same evolving representation of the environment.
+
+```
+Restaurant Sandbox
+
+↓
+
+Events
+
+↓
+
+World State Updated
+
+↓
+
+All Watchers Observe
+
+↓
+
+Observations
+
+↓
+
+Supervisor Correlates
+
+↓
+
+Incident
+
+↓
+
+Incident Manager Routes
+
+↓
+
+Department Dashboard
+```
+
+This architecture makes the monitoring system scalable, consistent, and extensible.
+
+---
+
+# How It Works
+
+## 1. Environment Simulation
+
+`backend/event_generator.py`
+
+The simulator continuously generates realistic restaurant activity.
+
+Examples include:
+
+* Orders placed
+* Inventory consumption
+* Kitchen delays
+* Deliveries
+* Customer reviews
+* Revenue updates
+* Staffing changes
+
+The simulator periodically enters operational scenarios such as:
+
+* Kitchen bottleneck
+* Delivery delays
+* Customer complaint spike
+* Staffing shortage
+* Sales dip
+
+before naturally recovering.
+
+---
+
+## 2. World State Engine
+
+`backend/world_state.py`
+
+Every event updates a centralized World State.
+
+This becomes the shared operational context for every watcher.
+
+No watcher owns data.
+
+No watcher queries other watchers.
+
+Every watcher simply observes the latest World State.
+
+---
+
+## 3. Watcher Agents
+
+`backend/watchers.py`
+
+Six specialized watcher agents continuously monitor the World State.
+
+Current watchers:
+
+* Inventory
+* Kitchen
+* Delivery
+* Customer Experience
+* Sales
+* Staffing
+
+Each watcher:
+
+* Detects anomalies
+* Computes deterministic metrics
+* Produces structured observations
+
+No LLM calls occur at this stage.
+
+---
+
+## 4. Observation Correlation
+
+`backend/orchestrator.py`
+
+Observations from different watchers are grouped before reaching the Supervisor.
+
+Related operational signals are merged.
+
+For example:
+
+Inventory shortage
+
+*
+
+Kitchen slowdown
+
+↓
+
+Single operational incident
+
+instead of two unrelated alerts.
+
+This prevents noisy AI reasoning and improves root-cause detection.
+
+---
+
+## 5. Supervisor Agent
+
+`backend/agents.py`
+
+The Supervisor Agent is responsible for reasoning.
+
+It receives grouped observations and correlates them into a single operational incident.
+
+Responsibilities include:
+
+* Root cause analysis
+* Severity estimation
+* Confidence estimation
+* Department identification
+* Recommendation generation
+
+When a Groq API key is unavailable, deterministic rule-based correlation is used so the framework remains fully functional.
+
+---
+
+## 6. Incident Manager
+
+The Incident Manager manages operational communication.
+
+Responsibilities include:
+
+* Deduplication
+* Incident routing
+* Notification lifecycle
+* Department assignment
+
+It deliberately performs **no reasoning**.
+
+It simply orchestrates how incidents move through the organization.
+
+---
+
+## 7. Department Dashboards
+
+Each department receives a focused operational view.
+
+Examples:
+
+Manager Dashboard
+
+* Global overview
+* Active incidents
+* Cross-department health
+
+Kitchen Dashboard
+
+* Kitchen incidents
+* Prep time alerts
+* Throughput
+
+Inventory Dashboard
+
+* Stock warnings
+* Consumption anomalies
+
+Delivery Dashboard
+
+* Delivery delays
+* Route issues
+
+Customer Support Dashboard
+
+* Complaint spikes
+* Refund trends
+
+Marketing & Sales Dashboard
+
+* Revenue anomalies
+* Promotion performance
+
+Staffing Dashboard
+
+* Shift imbalance
+* Staffing shortages
+
+---
+
+# Setup
 
 ```bash
 pip install -r requirements.txt
+
 cp .env.example .env
-# add your GROQ_API_KEY to .env (get one free at https://console.groq.com)
+
+# Add your GROQ_API_KEY
+
+# https://console.groq.com
 ```
 
-## Run
+---
 
-Terminal 1 — backend (from the project root):
+# Running
+
+Backend
+
 ```bash
 uvicorn backend.main:app --reload --port 8000
 ```
-(You can also run `python main.py` from inside `backend/` directly.)
 
-Terminal 2 — frontend:
+Frontend
+
 ```bash
 streamlit run frontend/app.py
 ```
 
-Then open http://localhost:8501. The simulation starts as soon as the backend boots — no setup needed.
-Use the sidebar to switch between the Manager overview and each department's dashboard. Incidents will
-start appearing within 1–2 minutes as the sandbox naturally drifts through different scenarios.
+Open:
 
-## Project layout
+http://localhost:8501
+
+The simulation begins automatically.
+
+No manual setup is required.
+
+---
+
+# Project Structure
 
 ```
 backend/
-  world_state.py      World State engine (thread-safe, single source of truth)
-                       Domains: inventory, kitchen, orders, revenue, deliveries, staff, reviews
-  event_generator.py  Simulated restaurant activity across all 6 domains, with named drift scenarios
-  watchers.py          6 watcher agents (deterministic, threshold-based):
-                         Inventory · Kitchen · Delivery · Customer Experience · Sales · Staffing
-  agents.py             Supervisor Agent (LangGraph + Groq, with rule-based fallback) + Incident Manager
-  orchestrator.py     Background event loop: generate → watch → group → correlate → route
-  main.py                FastAPI app / REST endpoints (world-state, observations, incidents)
+
+  world_state.py
+      Central World State engine
+      (single source of truth)
+
+  event_generator.py
+      Restaurant sandbox simulation
+
+  watchers.py
+      Six specialized watcher agents
+
+  orchestrator.py
+      Event loop
+
+      Generate
+
+      →
+
+      Update World State
+
+      →
+
+      Watch
+
+      →
+
+      Correlate
+
+      →
+
+      Route
+
+  agents.py
+      Supervisor Agent
+
+      Incident Manager
+
+  main.py
+      FastAPI REST API
+
 frontend/
-  common.py              Shared fetch/render helpers used by every page
-  app.py                 Manager Dashboard (overview across all departments)
+
+  app.py
+      Manager Dashboard
+
+  common.py
+      Shared rendering helpers
+
   pages/
-    1_Kitchen.py
-    2_Inventory.py
-    3_Delivery.py
-    4_Customer_Support.py
-    5_Marketing_Sales.py
-    6_Staffing.py
+
+      Kitchen
+
+      Inventory
+
+      Delivery
+
+      Customer Support
+
+      Marketing & Sales
+
+      Staffing
 ```
 
-## Design notes worth mentioning to a technical reader
+---
 
-- **Watchers never call an LLM.** All anomaly detection is deterministic threshold/EMA logic. This
-  keeps the "is something wrong" decision auditable and cheap, and reserves the LLM for what it's
-  actually good at: correlating multiple signals into a root cause and explaining it in plain language.
-- **Grouping before correlating** avoids a common agentic-systems failure mode — feeding the LLM
-  everything and hoping it correlates correctly. Domains that plausibly share a root cause (Inventory +
-  Kitchen) are merged before hitting the Supervisor; unrelated domains are kept as separate incidents.
-- **Graceful degradation without credentials.** Every rule-based fallback path is written to produce a
-  fully-formed, sensible `Incident` object — the system is demoable with zero API keys configured.
+# Why This Architecture?
 
-## Extending
+Traditional monitoring systems surface raw metrics.
 
-- Add a 7th watcher: follow the pattern in `watchers.py`, register it in `orchestrator.py`'s
-  `ALL_WATCHERS` list, and add a `_fallback_incident` branch in `agents.py`.
-- Add a new department dashboard: copy an existing page in `frontend/pages/`, filter `/incidents` by
-  the relevant `affected_departments` value.
-- Swap the simulated sandbox for a real POS/inventory/kitchen system by replacing
-  `event_generator.py` with real webhook/event ingestion — nothing downstream of the World State needs
-  to change.
+Traditional dashboards require humans to interpret those metrics.
+
+Watchtower introduces an intermediate layer of autonomous reasoning.
+
+Instead of asking:
+
+> "What does this graph mean?"
+
+the system continuously asks itself:
+
+* Has anything important changed?
+* Are multiple changes related?
+* What is the underlying root cause?
+* Who should know?
+* What action should be recommended?
+
+The result is an **AI-native operations monitoring framework** rather than simply another dashboard.
+
+---
+
+# Future Directions
+
+Because the architecture revolves around a shared World State and domain-specific watchers, the framework can be adapted to many operational environments simply by replacing the sandbox.
+
+Potential domains include:
+
+* Warehouses
+* Hospitals
+* Manufacturing plants
+* Logistics
+* Retail operations
+* Smart buildings
+* Cloud infrastructure
+* IoT environments
+
+Only the event source and watcher implementations change.
+
+The monitoring pipeline—World State → Watchers → Supervisor → Incident Manager → Department Dashboards—remains the same.
