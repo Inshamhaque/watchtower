@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.agents import incident_manager
 from backend.config import LLM_ENABLED
-from backend.orchestrator import recent_observations, tick_loop
+from backend.orchestrator import recent_observations, recent_predictions, tick_loop
 from backend.world_state import world_state
 
 logging.basicConfig(level=logging.INFO)
@@ -69,6 +69,14 @@ def get_incidents(limit: int = 50, department: str | None = None):
     if department:
         items = [i for i in items if department in i.affected_departments]
     return [i.model_dump() for i in items]
+
+
+@app.get("/predictions")
+def get_predictions(limit: int = 20, department: str | None = None):
+    items = sorted(recent_predictions, key=lambda p: p.timestamp, reverse=True)
+    if department:
+        items = [p for p in items if p.watcher == department]
+    return [p.model_dump() for p in items[:limit]]
 
 
 if __name__ == "__main__":

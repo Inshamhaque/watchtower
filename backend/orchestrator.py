@@ -6,7 +6,8 @@ from typing import List
 from backend.agents import incident_manager, supervisor_agent
 from backend.config import TICK_INTERVAL
 from backend.event_generator import generate_tick
-from backend.models import Observation
+from backend.models import Observation, Prediction
+from backend.predictor import predictive_agent
 from backend.watchers import (
     customer_experience_watcher,
     delivery_watcher,
@@ -20,7 +21,9 @@ from backend.world_state import world_state
 logger = logging.getLogger("watchtower.orchestrator")
 
 recent_observations: List[Observation] = []
+recent_predictions: List[Prediction] = []
 _MAX_RECENT_OBSERVATIONS = 150
+_MAX_RECENT_PREDICTIONS = 50
 
 ALL_WATCHERS = [
     inventory_watcher,
@@ -64,6 +67,7 @@ async def tick_loop():
     while True:
         try:
             generate_tick()
+            world_state.record_tick_history()
             state = world_state.snapshot()
 
             observations: List[Observation] = []
@@ -79,6 +83,12 @@ async def tick_loop():
                     incident = supervisor_agent.correlate(group)
                     if incident is not None:
                         incident_manager.route(incident)
+
+            predictions = predictive_agent.check()
+            if predictions:
+                recent_predictions.extend(predictions)
+                if len(recent_predictions) > _MAX_RECENT_PREDICTIONS:
+                    del recent_predictions[:-_MAX_RECENT_PREDICTIONS]
 
         except Exception:
             logger.exception("tick_loop error")

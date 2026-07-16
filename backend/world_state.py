@@ -1,7 +1,26 @@
 import copy
 import threading
 import time
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
+
+from backend.entities import DRIVER_ROSTER, STAFF_ROSTER
+from backend.sim_clock import period_label, rush_multiplier, sim_now
+
+_HISTORY_WINDOW = 20
+
+# Metrics tracked for trend/prediction purposes: history_key -> getter(state) -> float
+_TRACKED_METRICS = {
+    "kitchen.avg_prep_time_min": lambda s: s["kitchen"]["avg_prep_time_min"],
+    "kitchen.queue_length": lambda s: s["kitchen"]["queue_length"],
+    "deliveries.avg_delivery_time_min": lambda s: s["deliveries"]["avg_delivery_time_min"],
+    "deliveries.driver_availability_ratio": lambda s: (
+        s["deliveries"]["drivers_available"] / s["deliveries"]["drivers_total"]
+        if s["deliveries"]["drivers_total"] else 1.0
+    ),
+    "staff.avg_workload_pct": lambda s: s["staff"]["avg_workload_pct"],
+    "revenue.revenue_rate_per_tick": lambda s: s["revenue"]["revenue_rate_per_tick"],
+    "reviews.avg_rating_last_20": lambda s: s["reviews"]["avg_rating_last_20"],
+}
 
 
 class WorldState:
@@ -13,6 +32,7 @@ class WorldState:
 
     def __init__(self):
         self._lock = threading.Lock()
+        self._history: Dict[str, List[tuple]] = {}
         self._state: Dict[str, Any] = {
             "inventory": {
                 # item -> {stock, unit, reorder_threshold, consumption_rate (units/min)}
@@ -67,7 +87,74 @@ class WorldState:
 
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
-            return copy.deepcopy(self._state)
+            state = copy.deepcopy(self._state)
+
+        dt = sim_now()
+        state["clock"] = {
+            "label": dt.strftime("%a %I:%M %p"),
+            "period": period_label(dt),
+            "rush_multiplier": rush_multiplier(dt),
+        }
+        state["staff"]["roster"] = self._staff_roster(state)
+        state["deliveries"]["roster"] = self._driver_roster(state)
+        return state
+
+    @staticmethod
+    def _staff_roster(state: Dict[str, Any]) -> List[Dict[str, Any]]:
+        on_shift = state["staff"]["on_shift"]
+        workload = state["staff"]["avg_workload_pct"]
+        roster = []
+        for i, person in enumerate(STAFF_ROSTER):
+            working = i < on_shift
+            roster.append({
+                "name": person["name"], "role": person["role"],
+                "on_shift": working, "workload_pct": workload if working else 0,
+            })
+        return roster
+
+    @staticmethod
+    def _driver_roster(state: Dict[str, Any]) -> List[Dict[str, Any]]:
+        avail = state["deliveries"]["drivers_available"]
+        total = state["deliveries"]["drivers_total"]
+        busy = max(0, total - avail)
+        roster = []
+        for i, name in enumerate(DRIVER_ROSTER):
+            if i >= total:
+                status = "called_out"
+            elif i < busy:
+                status = "delivering"
+            else:
+                status = "available"
+            roster.append({"name": name, "status": status})
+        return roster
+
+    def get_trend(self, key: str, window: int = 6) -> Optional[Dict[str, float]]:
+        """Simple linear trend (change per second) over the last `window` samples
+        for a tracked metric. Used by the Predictive Agent for early warnings."""
+        with self._lock:
+            hist = self._history.get(key, [])
+            if len(hist) < 3:
+                return None
+            recent = hist[-window:]
+            (t0, v0), (t1, v1) = recent[0], recent[-1]
+            dt = t1 - t0
+            if dt <= 0:
+                return None
+            return {"current": v1, "slope_per_sec": (v1 - v0) / dt, "samples": len(recent)}
+
+    def _record_history(self) -> None:
+        """Must be called while holding self._lock. Snapshots tracked scalar
+        metrics into bounded rolling histories for trend analysis."""
+        now = time.time()
+        for key, getter in _TRACKED_METRICS.items():
+            try:
+                value = getter(self._state)
+            except Exception:
+                continue
+            hist = self._history.setdefault(key, [])
+            hist.append((now, value))
+            if len(hist) > _HISTORY_WINDOW:
+                del hist[:-_HISTORY_WINDOW]
 
     def apply_event(self, event: Dict[str, Any]) -> None:
         """Applies a structured event dict to the world state."""
@@ -168,6 +255,14 @@ class WorldState:
             log.append(event)
             s["events_log"] = log[-50:]  # keep it bounded
             s["last_updated"] = time.time()
+
+    def record_tick_history(self) -> None:
+        """Call exactly once per simulation tick (not per event) so trend samples
+        are evenly spaced in real time -- required for get_trend() to produce a
+        meaningful slope rather than noise from multiple events firing within
+        the same tick."""
+        with self._lock:
+            self._record_history()
 
 
 world_state = WorldState()

@@ -1,12 +1,13 @@
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
-from common import check_backend, fetch, render_incident_list, render_observations, render_predictions
+from common import apply_design, check_backend, fetch, render_incident_list, render_observations, render_page_header, render_predictions
 
-st.set_page_config(page_title="Watchtower — Staffing", page_icon="🧑‍🍳", layout="wide")
+st.set_page_config(page_title="Watchtower — Staffing", layout="wide")
+apply_design()
 st_autorefresh(interval=4000, key="staffing_refresh")
 
-st.title("🧑‍🍳 Staffing Dashboard")
+render_page_header("Team capacity", "Staffing", "Balance the team on the floor with the pace and needs of the current service.")
 check_backend()
 
 state = fetch("/world-state", {})
@@ -23,25 +24,25 @@ c3.metric("Avg Workload", f"{s.get('avg_workload_pct', '—')}%")
 c4.metric("Overtime Hours Today", s.get("overtime_hours_today", "—"))
 
 if s and s.get("on_shift", 0) < s.get("required_for_current_load", 0):
-    st.warning("⚠️ Currently understaffed for the current order load.")
+    st.warning("Currently understaffed for the current order load.")
 
 st.divider()
-st.subheader("🧑‍🍳 Shift Roster")
+st.subheader("Shift roster")
 roster = s.get("roster", [])
 for person in roster:
-    status = "🟢 On Shift" if person["on_shift"] else "⚪ Off"
+    status = "On Shift" if person["on_shift"] else "Off"
     workload = f" · {person['workload_pct']}% workload" if person["on_shift"] else ""
     st.write(f"**{person['name']}** — {person['role']}  {status}{workload}")
 
 st.divider()
-st.subheader(f"⚡ Early Warnings ({len(predictions)})")
+st.subheader(f"Items to watch ({len(predictions)})")
 render_predictions(predictions, limit=5)
 
 st.divider()
 left, right = st.columns([3, 2])
 with left:
-    st.subheader(f"🚨 Staffing Incidents ({len([i for i in incidents if i['status']=='OPEN'])})")
+    st.subheader(f"Open incidents ({len([i for i in incidents if i['status']=='OPEN'])})")
     render_incident_list(incidents)
 with right:
-    st.subheader("👁️ Staffing Observations")
+    st.subheader("Recent signals")
     render_observations(observations, watcher_filter="Staffing", limit=10)

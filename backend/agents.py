@@ -1,9 +1,12 @@
 import json
+import logging
 import time
 from typing import Dict, List, Optional, TypedDict
 
 from backend.config import GROQ_API_KEY, GROQ_MODEL, LLM_ENABLED
 from backend.models import Incident, Observation
+
+logger = logging.getLogger("watchtower.supervisor")
 
 SYSTEM_PROMPT = """You are the Supervisor Agent inside "Restaurant Operations Watchtower", \
 an autonomous ops-monitoring platform. You receive structured, deterministic observations \
@@ -59,7 +62,11 @@ def _parse_node(state: SupervisorState) -> SupervisorState:
             raw = raw[4:]
     try:
         parsed = json.loads(raw)
-    except Exception:
+    except json.JSONDecodeError:
+        logger.warning(
+            "Groq returned non-JSON output; using deterministic fallback. Output: %r",
+            raw[:500],
+        )
         parsed = _fallback_incident(state["observations"])
     return {**state, "incident": parsed}
 
@@ -67,8 +74,9 @@ def _parse_node(state: SupervisorState) -> SupervisorState:
 def _fallback_incident(observations: List[dict]) -> dict:
     """Deterministic rule-based fallback used when no Groq key is configured
     or the LLM call/parse fails, so the demo always produces a valid incident."""
-    print("No groq key found or LLM failed, using fallback incident logic.")
     obs = [Observation(**o) for o in observations]
+    print("llm not working, falling back to deterministic rules for incident correlation")
+    print(f"observations: {len(obs)}")
     if not obs:
         return {
             "incident_type": "No Active Issues",
@@ -87,7 +95,6 @@ def _fallback_incident(observations: List[dict]) -> dict:
 
     departments = list(watchers) + (["Manager"] if worst.severity == "high" else [])
     recs: List[str] = []
-
 
     if has["Inventory"] and has["Kitchen"]:
         incident_type = "Kitchen Bottleneck"
@@ -176,6 +183,10 @@ class SupervisorAgent:
                 })
                 incident_dict = result["incident"]
             except Exception:
+                logger.exception(
+                    "Groq correlation failed; using deterministic fallback for %d observation(s).",
+                    len(observations),
+                )
                 incident_dict = _fallback_incident([o.model_dump() for o in observations])
         else:
             incident_dict = _fallback_incident([o.model_dump() for o in observations])

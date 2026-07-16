@@ -1,12 +1,13 @@
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
-from common import check_backend, fetch, render_incident_list, render_observations, render_predictions
+from common import apply_design, check_backend, fetch, render_incident_list, render_observations, render_page_header, render_predictions
 
-st.set_page_config(page_title="Watchtower — Marketing & Sales", page_icon="📈", layout="wide")
+st.set_page_config(page_title="Watchtower — Marketing & Sales", layout="wide")
+apply_design()
 st_autorefresh(interval=4000, key="sales_refresh")
 
-st.title("📈 Marketing & Sales Dashboard")
+render_page_header("Commercial performance", "Marketing & sales", "See how demand, orders, and promotions are performing across today’s service.")
 check_backend()
 
 state = fetch("/world-state", {})
@@ -25,14 +26,14 @@ c3.metric("Avg Order Value", f"${rev.get('avg_order_value', 0):,.2f}",
 c4.metric("Promo Orders Today", rev.get("promo_orders_today", "—"))
 
 st.divider()
-st.subheader(f"⚡ Early Warnings ({len(predictions)})")
+st.subheader(f"Items to watch ({len(predictions)})")
 render_predictions(predictions, limit=5)
 
 st.divider()
 left, right = st.columns([3, 2])
 with left:
-    st.subheader(f"🚨 Sales Incidents ({len([i for i in incidents if i['status']=='OPEN'])})")
+    st.subheader(f"Open incidents ({len([i for i in incidents if i['status']=='OPEN'])})")
     render_incident_list(incidents)
 with right:
-    st.subheader("👁️ Sales Observations")
+    st.subheader("Recent signals")
     render_observations(observations, watcher_filter="Sales", limit=10)

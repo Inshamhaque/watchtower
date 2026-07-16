@@ -13,16 +13,13 @@ from common import (
 
 st.set_page_config(
     page_title="Watchtower — Manager",
-    page_icon="🗼",
     layout="wide",
 )
 
-st_autorefresh(interval=4000, key="manager_refresh")
+st_autorefresh(interval=11000, key="manager_refresh")
 
-st.title("🗼 Restaurant Operations Watchtower")
-st.caption(
-    "World State → Watchers → Supervisor → Incident Manager, running live against a simulated restaurant."
-)
+st.title("Restaurant Operations Watchtower")
+
 
 check_backend()
 
@@ -41,7 +38,7 @@ clock = state.get("clock", {})
 
 if clock:
     st.caption(
-        f"🕒 **{clock.get('label', '—')}** · "
+        f"**{clock.get('label', '—')}** · "
         f"{clock.get('period', '—')} · "
         f"demand multiplier **{clock.get('rush_multiplier', 1.0)}x**"
     )
@@ -64,7 +61,7 @@ open_incidents = [
     if i.get("status") == "OPEN"
 ]
 
-st.subheader(f"⚡ Early Warnings ({len(predictions)})")
+st.subheader(f"Early Warnings ({len(predictions)})")
 st.caption(
     "Leading indicators trending toward a threshold — surfaced before they become a confirmed incident below."
 )
@@ -82,12 +79,12 @@ for inc in open_incidents:
 left, right = st.columns([3, 2])
 
 with left:
-    st.subheader(f"🚨 Active Incidents ({len(open_incidents)})")
+    st.subheader(f"Active Incidents ({len(open_incidents)})")
     render_incident_list(incidents)
 
 with right:
 
-    st.subheader("📊 Incidents by Department")
+    st.subheader("Incidents by Department")
 
     if counts_by_dept:
 
@@ -141,7 +138,7 @@ with right:
     else:
         st.caption("No department has active incidents right now.")
 
-    st.subheader("👁️ Recent Observations")
+    st.subheader("Recent Observations")
     render_observations(observations, limit=10)
 
 st.divider()

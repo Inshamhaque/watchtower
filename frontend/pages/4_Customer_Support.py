@@ -1,12 +1,13 @@
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
-from common import check_backend, fetch, render_incident_list, render_observations, render_predictions
+from common import apply_design, check_backend, fetch, render_incident_list, render_observations, render_page_header, render_predictions
 
-st.set_page_config(page_title="Watchtower — Customer Support", page_icon="💬", layout="wide")
+st.set_page_config(page_title="Watchtower — Customer Support", layout="wide")
+apply_design()
 st_autorefresh(interval=4000, key="cx_refresh")
 
-st.title("💬 Customer Support Dashboard")
+render_page_header("Guest experience", "Customer support", "Keep a close read on guest sentiment, complaints, and service recovery.")
 check_backend()
 
 state = fetch("/world-state", {})
@@ -23,23 +24,22 @@ c2.metric("Complaints Today", r.get("complaints_today", "—"))
 c3.metric("Refunds Today", r.get("refunds_today", "—"))
 
 st.divider()
-st.subheader("Recent Reviews")
+st.subheader("Latest guest feedback")
 recent = list(reversed(r.get("recent", [])))
 if not recent:
     st.caption("No reviews yet.")
 for rev in recent[:8]:
-    stars = "⭐" * rev["rating"] + "☆" * (5 - rev["rating"])
-    st.write(f"{stars}  —  {rev['text']}")
+    st.write(f"{rev['rating']}/5 — {rev['text']}")
 
 st.divider()
-st.subheader(f"⚡ Early Warnings ({len(predictions)})")
+st.subheader(f"Items to watch ({len(predictions)})")
 render_predictions(predictions, limit=5)
 
 st.divider()
 left, right = st.columns([3, 2])
 with left:
-    st.subheader(f"🚨 Customer Support Incidents ({len([i for i in incidents if i['status']=='OPEN'])})")
+    st.subheader(f"Open incidents ({len([i for i in incidents if i['status']=='OPEN'])})")
     render_incident_list(incidents)
 with right:
-    st.subheader("👁️ Customer Experience Observations")
+    st.subheader("Recent signals")
     render_observations(observations, watcher_filter="Customer Experience", limit=10)

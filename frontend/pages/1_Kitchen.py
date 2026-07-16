@@ -1,12 +1,13 @@
 import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
-from common import check_backend, fetch, render_incident_list, render_observations, render_predictions
+from common import apply_design, check_backend, fetch, render_incident_list, render_observations, render_page_header, render_predictions
 
-st.set_page_config(page_title="Watchtower — Kitchen", page_icon="🍳", layout="wide")
+st.set_page_config(page_title="Watchtower — Kitchen", layout="wide")
+apply_design()
 st_autorefresh(interval=4000, key="kitchen_refresh")
 
-st.title("🍳 Kitchen Dashboard")
+render_page_header("Service operations", "Kitchen", "Monitor throughput, station load, and the exceptions slowing the pass.")
 check_backend()
 
 state = fetch("/world-state", {})
@@ -25,17 +26,17 @@ c3.metric("Queue Length", kitchen.get("queue_length", "—"))
 c4.metric("Station Utilization", f"{kitchen.get('station_utilization_pct', '—')}%")
 
 if kitchen.get("equipment_issue"):
-    st.error("⚠️ Equipment fault flagged by station sensors.")
+    st.error("Equipment fault flagged by station sensors.")
 
 st.divider()
-st.subheader(f"⚡ Early Warnings ({len(predictions)})")
+st.subheader(f"Items to watch ({len(predictions)})")
 render_predictions(predictions, limit=5)
 
 st.divider()
 left, right = st.columns([3, 2])
 with left:
-    st.subheader(f"🚨 Kitchen Incidents ({len([i for i in incidents if i['status']=='OPEN'])})")
+    st.subheader(f"Open incidents ({len([i for i in incidents if i['status']=='OPEN'])})")
     render_incident_list(incidents)
 with right:
-    st.subheader("👁️ Kitchen Observations")
+    st.subheader("Recent signals")
     render_observations(observations, watcher_filter="Kitchen", limit=10)

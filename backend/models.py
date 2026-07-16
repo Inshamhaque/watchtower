@@ -28,3 +28,19 @@ class Incident(BaseModel):
     status: str = "OPEN"         # "OPEN" | "ACKNOWLEDGED" | "RESOLVED"
     created_at: float = Field(default_factory=time.time)
     updated_at: float = Field(default_factory=time.time)
+
+
+class Prediction(BaseModel):
+    """A leading-indicator early warning: a metric is trending toward a
+    watcher's threshold but hasn't crossed it yet. Distinct from an Incident,
+    which only exists once a threshold has actually been breached."""
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex[:8])
+    watcher: str
+    metric: str
+    current_value: float
+    threshold: float
+    trend_per_tick: float
+    eta_seconds: float
+    confidence: float
+    message: str
+    timestamp: float = Field(default_factory=time.time)
