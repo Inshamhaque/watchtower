@@ -14,23 +14,29 @@ state = fetch("/world-state", {})
 incidents = fetch("/incidents?department=Inventory&limit=50", [])
 observations = fetch("/observations?limit=100", [])
 
-inv = state.get("inventory", {})
+inv = state.get("resources", {})
 
 st.subheader("Stock position")
 cols = st.columns(len(inv) or 1)
 for col, (item, data) in zip(cols, inv.items()):
-    low = data["stock"] <= data["reorder_threshold"]
-    col.metric(item.replace("_", " ").title(), f"{data['stock']} {data['unit']}",
-               delta=f"threshold {data['reorder_threshold']}{data['unit']}",
+    threshold = data.get("reorder_threshold", 0)
+    if not threshold:
+        continue
+    low = data["level"] <= threshold
+    col.metric(item.replace("_", " ").title(), f"{data['level']} {data['unit']}",
+               delta=f"threshold {threshold}{data['unit']}",
                delta_color="inverse" if low else "off")
     if low:
         col.error("Reorder now")
 
 st.divider()
 for item, data in inv.items():
-    frac = min(1.0, data["stock"] / max(data["stock"], data["reorder_threshold"] * 3, 1))
-    st.progress(frac, text=f"{item.replace('_', ' ').title()}: {data['stock']} {data['unit']}"
-                + (" — at/below reorder threshold" if data["stock"] <= data["reorder_threshold"] else ""))
+    threshold = data.get("reorder_threshold", 0)
+    if not threshold:
+        continue
+    frac = min(1.0, data["level"] / max(data["level"], threshold * 3, 1))
+    st.progress(frac, text=f"{item.replace('_', ' ').title()}: {data['level']} {data['unit']}"
+                + (" — at/below reorder threshold" if data["level"] <= threshold else ""))
 
 st.divider()
 left, right = st.columns([3, 2])

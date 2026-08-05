@@ -4,6 +4,7 @@ import pandas as pd
 import plotly.express as px
 
 from common import (
+    apply_design,
     check_backend,
     fetch,
     render_incident_list,
@@ -12,28 +13,30 @@ from common import (
 )
 
 st.set_page_config(
-    page_title="Watchtower — Manager",
+    page_title="Watchtower — Executive",
     layout="wide",
 )
+apply_design()
+st_autorefresh(interval=11000, key="executive_refresh")
 
-st_autorefresh(interval=11000, key="manager_refresh")
+health = check_backend()
+adapter_name = health.get("adapter", "").title() if isinstance(health, dict) else ""
 
-st.title("Restaurant Operations Watchtower")
-
-
-check_backend()
+st.title("Watchtower — Executive")
+st.caption(
+    "Agentic Operational Intelligence · "
+    f"{adapter_name} adapter"
+)
 
 state = fetch("/world-state", {})
 incidents = fetch("/incidents?limit=100", [])
 observations = fetch("/observations?limit=100", [])
 predictions = fetch("/predictions?limit=20", [])
 
-kitchen = state.get("kitchen", {})
-orders = state.get("orders", {})
-revenue = state.get("revenue", {})
-deliveries = state.get("deliveries", {})
-staff = state.get("staff", {})
-reviews = state.get("reviews", {})
+resources = state.get("resources", {})
+workforce = state.get("workforce", {})
+business = state.get("business", {})
+customer = state.get("customer", {})
 clock = state.get("clock", {})
 
 if clock:
@@ -43,23 +46,30 @@ if clock:
         f"demand multiplier **{clock.get('rush_multiplier', 1.0)}x**"
     )
 
-st.subheader("Restaurant at a Glance")
+open_incidents = [i for i in incidents if i.get("status") == "OPEN"]
+
+# Generic, adapter-agnostic KPI row computed from the typed world-state sections.
+resources_at_risk = sum(
+    1 for r in resources.values()
+    if r.get("reorder_threshold", 0) > 0 and r.get("level", 0) <= r["reorder_threshold"]
+)
+workforce_util = (
+    f"{workforce.get('avg_utilization_pct', '—')}%"
+    if workforce else "—"
+)
+
+st.subheader("Operations at a Glance")
 
 c1, c2, c3, c4, c5, c6 = st.columns(6)
 
-c1.metric("Orders Today", orders.get("total_today", "—"))
-c2.metric("Revenue Today", f"${revenue.get('total_today', 0):,.0f}")
-c3.metric("Kitchen Queue", kitchen.get("queue_length", "—"))
-c4.metric("Active Deliveries", deliveries.get("active_deliveries", "—"))
-c5.metric("Staff On Shift", staff.get("on_shift", "—"))
-c6.metric("Avg Rating", reviews.get("avg_rating_last_20", "—"))
+c1.metric("Open Incidents", len(open_incidents))
+c2.metric("Early Warnings", len(predictions))
+c3.metric("Resources At Risk", resources_at_risk)
+c4.metric("Workforce Utilization", workforce_util)
+c5.metric("Avg Satisfaction", customer.get("satisfaction_score", "—"))
+c6.metric("Volume Today", business.get("volume", "—"))
 
 st.divider()
-
-open_incidents = [
-    i for i in incidents
-    if i.get("status") == "OPEN"
-]
 
 st.subheader(f"Early Warnings ({len(predictions)})")
 st.caption(
@@ -126,24 +136,11 @@ with right:
             yaxis=dict(showgrid=False),
         )
 
-        st.plotly_chart(
-            fig,
-            use_container_width=True,
-            config={
-                "displayModeBar": False,
-                "responsive": True,
-            },
-        )
+        st.plotly_chart(fig, width="stretch")
 
     else:
-        st.caption("No department has active incidents right now.")
+        st.success("No open incidents across any department.")
 
-    st.subheader("Recent Observations")
-    render_observations(observations, limit=10)
-
-st.divider()
-
-st.caption(
-    "Department views: use the sidebar to switch between Kitchen, Inventory, Delivery, "
-    "Customer Support, Marketing & Sales, and Staffing dashboards — each shows only what's relevant to it."
-)
+    st.divider()
+    st.subheader("Recent signals")
+    render_observations(observations, limit=8)

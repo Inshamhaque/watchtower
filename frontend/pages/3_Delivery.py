@@ -15,24 +15,28 @@ incidents = fetch("/incidents?department=Delivery&limit=50", [])
 observations = fetch("/observations?limit=100", [])
 predictions = fetch("/predictions?department=Delivery&limit=10", [])
 
-d = state.get("deliveries", {})
+d = state.get("workflows", {}).get("fulfillment", {})
+drivers = state.get("resources", {}).get("drivers", {})
+rosters = state.get("roster_views", {})
 
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Avg Delivery Time (min)", d.get("avg_delivery_time_min", "—"),
-          delta=round(d.get("avg_delivery_time_min", 0) - d.get("baseline_delivery_time_min", 0), 1) if d else None,
+c1.metric("Avg Delivery Time (min)", d.get("cycle_time_min", "—"),
+          delta=round(d.get("cycle_time_min", 0) - d.get("baseline_cycle_time_min", 0), 1) if d else None,
           delta_color="inverse")
-c2.metric("Active Deliveries", d.get("active_deliveries", "—"))
-c3.metric("Drivers Available", f"{d.get('drivers_available', '—')}/{d.get('drivers_total', '—')}")
-c4.metric("Route Congestion", f"{d.get('route_congestion_pct', '—')}%")
+c2.metric("Active Deliveries", d.get("queue_length", "—"))
+c3.metric("Drivers Available", f"{drivers.get('level', '—')}/{drivers.get('capacity', '—')}")
+c4.metric("Route Congestion", f"{d.get('utilization_pct', '—')}%")
 
 st.divider()
 st.subheader("Driver roster")
 STATUS_LABEL = {"available": "Available", "delivering": "Delivering", "called_out": "Called Out"}
-roster = d.get("roster", [])
+roster = rosters.get("drivers", [])
 if roster:
     cols = st.columns(len(roster))
     for col, driver in zip(cols, roster):
         col.metric(driver["name"], STATUS_LABEL.get(driver["status"], driver["status"]))
+else:
+    st.caption("No drivers on the roster right now.")
 
 st.divider()
 st.subheader(f"Items to watch ({len(predictions)})")

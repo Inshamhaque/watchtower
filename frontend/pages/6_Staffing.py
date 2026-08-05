@@ -15,20 +15,21 @@ incidents = fetch("/incidents?department=Staffing&limit=50", [])
 observations = fetch("/observations?limit=100", [])
 predictions = fetch("/predictions?department=Staffing&limit=10", [])
 
-s = state.get("staff", {})
+s = state.get("workforce", {})
+rosters = state.get("roster_views", {})
 
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Staff On Shift", s.get("on_shift", "—"))
-c2.metric("Required For Current Load", s.get("required_for_current_load", "—"))
-c3.metric("Avg Workload", f"{s.get('avg_workload_pct', '—')}%")
-c4.metric("Overtime Hours Today", s.get("overtime_hours_today", "—"))
+c1.metric("Staff On Shift", s.get("on_duty", "—"))
+c2.metric("Required For Current Load", s.get("required_for_load", "—"))
+c3.metric("Avg Workload", f"{s.get('avg_utilization_pct', '—')}%")
+c4.metric("Overtime Hours Today", s.get("overtime_hours", "—"))
 
-if s and s.get("on_shift", 0) < s.get("required_for_current_load", 0):
+if s and s.get("on_duty", 0) < s.get("required_for_load", 0):
     st.warning("Currently understaffed for the current order load.")
 
 st.divider()
 st.subheader("Shift roster")
-roster = s.get("roster", [])
+roster = rosters.get("staff", [])
 for person in roster:
     status = "On Shift" if person["on_shift"] else "Off"
     workload = f" · {person['workload_pct']}% workload" if person["on_shift"] else ""

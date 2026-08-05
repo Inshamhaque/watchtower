@@ -6,7 +6,7 @@ import requests
 import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from backend.config import BACKEND_URL  # noqa: E402
+from core.config import BACKEND_URL  # noqa: E402
 
 SEVERITY_COLOR = {
     "HIGH": "#b94535", "high": "#b94535",
@@ -67,7 +67,7 @@ def fetch(path: str, default):
 def check_backend() -> dict:
     health = fetch("/health", {"status": "unreachable", "llm_enabled": False})
     if health.get("status") != "ok":
-        st.error("Backend not reachable. Start it with: `uvicorn backend.main:app --reload`")
+        st.error("Backend not reachable. Start it with: `uvicorn core.api:app --reload`")
         st.stop()
     if not health.get("llm_enabled"):
         st.info("No GROQ_API_KEY set — Supervisor is running on its deterministic fallback reasoning. "

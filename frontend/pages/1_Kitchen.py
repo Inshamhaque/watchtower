@@ -15,17 +15,17 @@ incidents = fetch("/incidents?department=Kitchen&limit=50", [])
 observations = fetch("/observations?limit=100", [])
 predictions = fetch("/predictions?department=Kitchen&limit=10", [])
 
-kitchen = state.get("kitchen", {})
+kitchen = state.get("workflows", {}).get("kitchen", {})
 
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Avg Prep Time (min)", kitchen.get("avg_prep_time_min", "—"),
-          delta=round(kitchen.get("avg_prep_time_min", 0) - kitchen.get("baseline_prep_time_min", 0), 1)
+c1.metric("Avg Prep Time (min)", kitchen.get("cycle_time_min", "—"),
+          delta=round(kitchen.get("cycle_time_min", 0) - kitchen.get("baseline_cycle_time_min", 0), 1)
           if kitchen else None, delta_color="inverse")
-c2.metric("Baseline Prep Time (min)", kitchen.get("baseline_prep_time_min", "—"))
+c2.metric("Baseline Prep Time (min)", kitchen.get("baseline_cycle_time_min", "—"))
 c3.metric("Queue Length", kitchen.get("queue_length", "—"))
-c4.metric("Station Utilization", f"{kitchen.get('station_utilization_pct', '—')}%")
+c4.metric("Station Utilization", f"{kitchen.get('utilization_pct', '—')}%")
 
-if kitchen.get("equipment_issue"):
+if kitchen and not kitchen.get("capacity_ok", True):
     st.error("Equipment fault flagged by station sensors.")
 
 st.divider()

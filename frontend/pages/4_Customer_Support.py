@@ -15,17 +15,17 @@ incidents = fetch("/incidents?department=Customer Experience&limit=50", [])
 observations = fetch("/observations?limit=100", [])
 predictions = fetch("/predictions?department=Customer Experience&limit=10", [])
 
-r = state.get("reviews", {})
+r = state.get("customer", {})
 
 c1, c2, c3 = st.columns(3)
-c1.metric("Avg Rating (last 20)", r.get("avg_rating_last_20", "—"),
-          delta=round(r.get("avg_rating_last_20", 0) - r.get("baseline_rating", 0), 2) if r else None)
-c2.metric("Complaints Today", r.get("complaints_today", "—"))
-c3.metric("Refunds Today", r.get("refunds_today", "—"))
+c1.metric("Avg Rating (last 20)", r.get("satisfaction_score", "—"),
+          delta=round(r.get("satisfaction_score", 0) - r.get("baseline_satisfaction", 0), 2) if r else None)
+c2.metric("Complaints Today", r.get("complaints", "—"))
+c3.metric("Refunds Today", r.get("refunds", "—"))
 
 st.divider()
 st.subheader("Latest guest feedback")
-recent = list(reversed(r.get("recent", [])))
+recent = list(reversed(r.get("recent_feedback", [])))
 if not recent:
     st.caption("No reviews yet.")
 for rev in recent[:8]:

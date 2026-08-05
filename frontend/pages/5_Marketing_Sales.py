@@ -15,15 +15,15 @@ incidents = fetch("/incidents?department=Sales&limit=50", [])
 observations = fetch("/observations?limit=100", [])
 predictions = fetch("/predictions?department=Sales&limit=10", [])
 
-rev = state.get("revenue", {})
-orders = state.get("orders", {})
+rev = state.get("business", {})
+orders = state.get("business", {})
 
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Revenue Today", f"${rev.get('total_today', 0):,.0f}")
-c2.metric("Orders Today", orders.get("total_today", "—"))
+c1.metric("Revenue Today", f"${rev.get('revenue_total', 0):,.0f}")
+c2.metric("Orders Today", orders.get("volume", "—"))
 c3.metric("Avg Order Value", f"${rev.get('avg_order_value', 0):,.2f}",
           delta=round(rev.get("avg_order_value", 0) - rev.get("baseline_order_value", 0), 2) if rev else None)
-c4.metric("Promo Orders Today", rev.get("promo_orders_today", "—"))
+c4.metric("Promo Orders Today", rev.get("promo_volume", "—"))
 
 st.divider()
 st.subheader(f"Items to watch ({len(predictions)})")
